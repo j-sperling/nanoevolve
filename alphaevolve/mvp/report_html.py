@@ -21,6 +21,25 @@ def _safe_read(path: Path) -> str:
     return path.read_text()
 
 
+def _payload_valid(payload: dict[str, object]) -> bool:
+    if "valid" in payload:
+        return bool(payload.get("valid", False))
+    status = payload.get("status")
+    if isinstance(status, str):
+        return status == "ok"
+    return False
+
+
+def _payload_failure(payload: dict[str, object]) -> str:
+    failure_reasons = payload.get("failure_reasons", [])
+    if isinstance(failure_reasons, list) and failure_reasons:
+        return "; ".join(str(reason) for reason in failure_reasons[:1])
+    status = payload.get("status")
+    if isinstance(status, str) and status != "ok":
+        return status
+    return ""
+
+
 def _build_svg(scores: list[float], best_scores: list[float], width: int = 920, height: int = 260) -> str:
     if not scores:
         return ""
@@ -86,9 +105,8 @@ def _build_rows(run_dir: Path, events: list[dict[str, object]]) -> tuple[list[di
             eval_path = run_dir / eval_rel
             eval_payload = json.loads(_safe_read(eval_path) or "{}")
             score = float(eval_payload.get("aggregate_score", -1.0))
-            valid = bool(eval_payload.get("valid", False))
-            failure_reasons = eval_payload.get("failure_reasons", [])
-            failure = "; ".join(failure_reasons[:1]) if failure_reasons else ""
+            valid = _payload_valid(eval_payload)
+            failure = _payload_failure(eval_payload)
 
         current_best = max(current_best, score)
         scores.append(score)
@@ -117,16 +135,123 @@ def generate_html_report(run_dir: Path, out_path: Path | None = None) -> Path:
 
     events_path = run_dir / "events.jsonl"
     summary_path = run_dir / "summary.json"
-    seed_path = run_dir / "seed_program.py"
-    best_path = run_dir / "best_program.py"
 
     events = _load_events(events_path)
     summary = json.loads(_safe_read(summary_path) or "{}")
     rows, scores, best_scores = _build_rows(run_dir, events)
 
+    seed_artifact = str(
+        summary.get(
+            "seed_candidate_patchset_relpath",
+            "seed_program.py",
+        )
+    )
+    best_artifact = str(summary.get("best_artifact", "best_program.py"))
+    seed_path = run_dir / seed_artifact
+    best_path = run_dir / best_artifact
+
     seed_code = _safe_read(seed_path)
     best_code = _safe_read(best_path)
     svg = _build_svg(scores, best_scores)
+    is_patchset_run = best_artifact.endswith(".txt")
+    run_title = "AlphaEvolve Patchset Run" if is_patchset_run else "A* Evolution Demo"
+    baseline_heading = "Seed CandidatePatchset" if is_patchset_run else "Basic Implementation (Baseline)"
+    baseline_copy = (
+        "This is the starting CandidatePatchset before evolution."
+        if is_patchset_run
+        else "This is the starting A* scoring program before evolution."
+    )
+    best_heading = "Final CandidatePatchset (Best Candidate)" if is_patchset_run else "Final Implementation (Best Candidate)"
+    holdout = summary.get("holdout_evaluation", {})
+    holdout_html = ""
+    if isinstance(holdout, dict) and holdout:
+        holdout_html = (
+            "<div class=\"kpi\">Holdout Score: <b>"
+            + f"{float(holdout.get('aggregate_score', -1.0)):.4f}"
+            + "</b></div>"
+            + "<div class=\"kpi\">Holdout Dataset: <b>"
+            + html.escape(str(holdout.get("dataset_version", "unknown")))
+            + "</b></div>"
+            + "<div class=\"kpi\">Holdout Valid: <b>"
+            + ("yes" if bool(holdout.get("valid", False)) else "no")
+            + "</b></div>"
+        )
+        if holdout.get("provider"):
+            holdout_html += (
+                "<div class=\"kpi\">Holdout Provider: <b>"
+                + html.escape(str(holdout.get("provider")))
+                + "</b></div>"
+            )
+        if holdout.get("evaluation_scope"):
+            holdout_html += (
+                "<div class=\"kpi\">Holdout Scope: <b>"
+                + html.escape(str(holdout.get("evaluation_scope")))
+                + "</b></div>"
+            )
+    provider_html = ""
+    if summary.get("best_candidate_provider"):
+        provider_html = (
+            "<div class=\"kpi\">Best Provider: <b>"
+            + html.escape(str(summary.get("best_candidate_provider")))
+            + "</b></div>"
+        )
+    if summary.get("best_candidate_provider_command_fingerprint"):
+        provider_html += (
+            "<div class=\"kpi\">Best Provider Fingerprint: <b>"
+            + html.escape(str(summary.get("best_candidate_provider_command_fingerprint")))
+            + "</b></div>"
+        )
+    if summary.get("best_candidate_patch_hash"):
+        provider_html += (
+            "<div class=\"kpi\">Best Patch Hash: <b>"
+            + html.escape(str(summary.get("best_candidate_patch_hash")))
+            + "</b></div>"
+        )
+    if summary.get("best_candidate_dataset_version"):
+        provider_html += (
+            "<div class=\"kpi\">Proxy Dataset: <b>"
+            + html.escape(str(summary.get("best_candidate_dataset_version")))
+            + "</b></div>"
+        )
+    if summary.get("best_candidate_scoring_spec_version"):
+        provider_html += (
+            "<div class=\"kpi\">Scoring Spec: <b>"
+            + html.escape(str(summary.get("best_candidate_scoring_spec_version")))
+            + "</b></div>"
+        )
+    if summary.get("best_candidate_evaluator_image_digest"):
+        provider_html += (
+            "<div class=\"kpi\">Evaluator Image: <b>"
+            + html.escape(str(summary.get("best_candidate_evaluator_image_digest")))
+            + "</b></div>"
+        )
+    if isinstance(summary.get("available_providers"), list) and summary.get("available_providers"):
+        provider_html += (
+            "<div class=\"kpi\">Available Providers: <b>"
+            + html.escape(", ".join(str(p) for p in summary.get("available_providers", [])))
+            + "</b></div>"
+        )
+    patchset_relpath_html = ""
+    if summary.get("best_candidate_patchset_relpath"):
+        patchset_relpath_html = (
+            "<p class=\"small\">Best patchset artifact: <b>"
+            + html.escape(str(summary.get("best_candidate_patchset_relpath")))
+            + "</b></p>"
+        )
+    seed_patchset_relpath_html = ""
+    if summary.get("seed_candidate_patchset_relpath"):
+        seed_patchset_relpath_html = (
+            "<p class=\"small\">Seed patchset artifact: <b>"
+            + html.escape(str(summary.get("seed_candidate_patchset_relpath")))
+            + "</b></p>"
+        )
+    seed_candidate_id_html = ""
+    if summary.get("seed_candidate_id"):
+        seed_candidate_id_html = (
+            "<p class=\"small\">Seed candidate id: <b>"
+            + html.escape(str(summary.get("seed_candidate_id")))
+            + "</b></p>"
+        )
 
     top_prompts = summary.get("top_prompts", [])
     top_prompts_html = "".join(
@@ -145,7 +270,7 @@ def generate_html_report(run_dir: Path, out_path: Path | None = None) -> Path:
 <html>
 <head>
 <meta charset=\"utf-8\" />
-<title>A* Evolution Demo Report</title>
+<title>{html.escape(run_title)} Report</title>
 <style>
 body {{ font-family: ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, sans-serif; margin: 24px; color: #111827; }}
 section {{ margin: 22px 0; }}
@@ -159,12 +284,14 @@ th {{ background: #f3f4f6; }}
 </style>
 </head>
 <body>
-<h1>A* Evolution Demo</h1>
+<h1>{html.escape(run_title)}</h1>
 <p class=\"small\">Run dir: {html.escape(str(run_dir))}</p>
 
 <section>
-<h2>1) Basic Implementation (Baseline)</h2>
-<p class=\"small\">This is the starting A* scoring program before evolution.</p>
+<h2>1) {html.escape(baseline_heading)}</h2>
+<p class=\"small\">{html.escape(baseline_copy)}</p>
+{seed_candidate_id_html}
+{seed_patchset_relpath_html}
 <pre><code>{html.escape(seed_code)}</code></pre>
 </section>
 
@@ -174,6 +301,8 @@ th {{ background: #f3f4f6; }}
 <div class=\"kpi\">Model: <b>{html.escape(str(summary.get('model_name', 'unknown')))}</b></div>
 <div class=\"kpi\">Generations: <b>{int(summary.get('generations', 0))}</b></div>
 <div class=\"kpi\">Best Score: <b>{float(summary.get('best_aggregate_score', -1.0)):.4f}</b></div>
+{provider_html}
+{holdout_html}
 {svg}
 <h3>Generation Log</h3>
 <table>
@@ -193,8 +322,9 @@ th {{ background: #f3f4f6; }}
 </section>
 
 <section>
-<h2>3) Final Implementation (Best Candidate)</h2>
+<h2>3) {html.escape(best_heading)}</h2>
 <p class=\"small\">Best candidate id: <b>{html.escape(str(summary.get('best_candidate_id', 'unknown')))}</b></p>
+{patchset_relpath_html}
 <pre><code>{html.escape(best_code)}</code></pre>
 </section>
 </body>

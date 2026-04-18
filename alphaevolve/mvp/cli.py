@@ -17,9 +17,6 @@ import json
 from pathlib import Path
 
 from mvp.config import RunConfig
-from mvp.controller import EvolutionController
-from mvp.paper_study import write_paper_study
-from mvp.report_html import generate_html_report
 
 
 def _base_dir() -> Path:
@@ -29,6 +26,8 @@ def _base_dir() -> Path:
 def _run_with_optional_tui(
     base: Path, cfg: RunConfig, enable_tui: bool, task_dir: Path | None = None
 ) -> dict[str, object]:
+    from mvp.controller import EvolutionController
+
     tui = None
     event_callback = None
     if enable_tui:
@@ -97,6 +96,8 @@ def setup_check() -> int:
 
 
 def run_study_paper(pdf_path: str | None = None, out_path: str | None = None) -> int:
+    from mvp.paper_study import write_paper_study
+
     base = _base_dir()
     pdf = Path(pdf_path).resolve() if pdf_path else (base / "alphaevolve.pdf")
     out = Path(out_path).resolve() if out_path else (base / "PAPER_STUDY.md")
@@ -111,6 +112,8 @@ def run_loop(args: argparse.Namespace) -> int:
         model_name = args.model
     elif args.mode == "openai":
         model_name = "gpt-5.2"
+    elif args.mode == "command":
+        model_name = "command-provider"
     else:
         model_name = "gemini-3-flash-lite"
 
@@ -172,6 +175,8 @@ def dry_run(args: argparse.Namespace) -> int:
 
 
 def render_report(args: argparse.Namespace) -> int:
+    from mvp.report_html import generate_html_report
+
     run_dir = Path(args.run_dir).resolve()
     out_path = Path(args.out).resolve() if args.out else None
     report_path = generate_html_report(run_dir=run_dir, out_path=out_path)
@@ -201,6 +206,8 @@ def _read_progression_scores(run_dir: Path) -> list[float]:
 
 
 def demo_astar(args: argparse.Namespace) -> int:
+    from mvp.report_html import generate_html_report
+
     base = _base_dir()
     if args.model:
         model_name = args.model
@@ -243,6 +250,8 @@ def demo_astar(args: argparse.Namespace) -> int:
 
 
 def demo_astar_gemini_latest(args: argparse.Namespace) -> int:
+    from mvp.report_html import generate_html_report
+
     base = _base_dir()
     cfg = RunConfig(
         mode="gemini",
@@ -273,6 +282,8 @@ def demo_astar_gemini_latest(args: argparse.Namespace) -> int:
 
 
 def demo_astar_progression(args: argparse.Namespace) -> int:
+    from mvp.report_html import generate_html_report
+
     base = _base_dir()
     cfg = RunConfig(
         mode="mock",
@@ -314,7 +325,7 @@ def build_parser() -> argparse.ArgumentParser:
     study.add_argument("--out", default=None, help="Output markdown path (default: alphaevolve/PAPER_STUDY.md)")
 
     run = sub.add_parser("run", help="Run evolutionary MVP loop")
-    run.add_argument("--mode", choices=["mock", "gemini", "openai"], default="mock")
+    run.add_argument("--mode", choices=["mock", "gemini", "openai", "command"], default="mock")
     run.add_argument("--model", default=None)
     run.add_argument("--fast-model", default="gpt-5.2-mini")
     run.add_argument("--slow-every", type=int, default=4, help="For OpenAI mode: use slow/base model every N calls")

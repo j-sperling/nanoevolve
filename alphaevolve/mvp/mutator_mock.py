@@ -23,6 +23,10 @@ class MockMutator:
         inspirations: list[Candidate],
         feedback: FeedbackBundle,
         prompt: str,
+        *,
+        prompt_path: Path | None = None,
+        candidate_dir: Path | None = None,
+        candidate_id: str | None = None,
     ) -> DiffProposal:
         entry = self._entries[self._idx % len(self._entries)]
         self._idx += 1

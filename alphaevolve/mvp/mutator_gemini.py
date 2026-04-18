@@ -60,6 +60,10 @@ class GeminiMutator:
         inspirations: list[Candidate],
         feedback: FeedbackBundle,
         prompt: str,
+        *,
+        prompt_path: Path | None = None,
+        candidate_dir: Path | None = None,
+        candidate_id: str | None = None,
     ) -> DiffProposal:
         aio_client = getattr(self.client, "aio", None)
         if aio_client is not None:

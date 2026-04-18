@@ -381,7 +381,7 @@ def build_parser() -> argparse.ArgumentParser:
     patch_parser.add_argument("--providers-config", type=str, default=None, help="path to providers.json config file")
     patch_parser.set_defaults(func=cmd_patch_code)
 
-    ensemble_parser = subparsers.add_parser("ensemble-patch", help="run the same mutation through multiple providers (codex, claude, copilot)")
+    ensemble_parser = subparsers.add_parser("ensemble-patch", help="run the same mutation through multiple providers (codex, claude)")
     ensemble_parser.add_argument("--providers", type=str, default=None, help="comma-separated list of providers (default: all enabled in config)")
     ensemble_parser.add_argument("--instruction", type=str, required=True)
     ensemble_parser.add_argument("--candidate-id-prefix", type=str, required=True)

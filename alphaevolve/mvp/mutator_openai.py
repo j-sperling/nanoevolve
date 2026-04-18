@@ -133,6 +133,10 @@ class OpenAIMutator:
         inspirations: list[Candidate],
         feedback: FeedbackBundle,
         prompt: str,
+        *,
+        prompt_path: Path | None = None,
+        candidate_dir: Path | None = None,
+        candidate_id: str | None = None,
     ) -> DiffProposal:
         selected_model, tier = self._pick_model()
         attempted_models: list[str] = []

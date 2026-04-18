@@ -29,7 +29,6 @@ class ProviderConfig:
 _BUILTIN_PROVIDERS: list[ProviderConfig] = [
     ProviderConfig(name="codex",   command_template='codex -q "$(cat {prompt_file})"'),
     ProviderConfig(name="claude",  command_template="claude -p {prompt}"),
-    ProviderConfig(name="copilot", command_template="cat {prompt_file} | gh copilot suggest -t code"),
 ]
 
 
